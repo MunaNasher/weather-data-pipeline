@@ -3,7 +3,7 @@
 import logging
 import os
 import sys
-
+import requests  
 import pandas as pd
 from pydantic import ValidationError
 
@@ -19,13 +19,40 @@ log = logging.getLogger(__name__)
 
 
 def fetch_data() -> list[dict]:
-    """Fetch data from your API. Replace this with your own logic."""
-    # TODO: Replace with your API call
-    # Example using requests:
-    #   response = requests.get("https://api.open-meteo.com/v1/forecast?...")
-    #   response.raise_for_status()
-    #   return response.json()["hourly"]
-    raise NotImplementedError("Replace this with your API call")
+    """Fetch live weather data for Amsterdam, Rotterdam, and Utrecht from Open-Meteo API."""
+    url = "https://api.open-meteo.com/v1/forecast"
+    
+    # Target cities requested by the project requirements
+    cities = [
+        {"name": "Amsterdam", "lat": 52.3676, "lon": 4.9041},
+        {"name": "Rotterdam", "lat": 51.9244, "lon": 4.4777},
+        {"name": "Utrecht", "lat": 52.0907, "lon": 5.1214}
+    ]
+    
+    weather_records = []
+    
+    for city in cities:
+        params = {
+            "latitude": city["lat"],
+            "longitude": city["lon"],
+            "current": ["temperature_2m", "relative_humidity_2m"],
+            "timezone": "Europe/Amsterdam"
+        }
+        
+        response = requests.get(url, params=params)
+        response.raise_for_status()  # Ensure the API request was successful
+        data = response.json()
+        
+        # Format raw API response to match our expected schema
+        record = {
+            "city": city["name"],
+            "timestamp": data["current"]["time"],
+            "temperature": data["current"]["temperature_2m"],
+            "humidity": data["current"]["relative_humidity_2m"]
+        }
+        weather_records.append(record)
+        
+    return weather_records
 
 
 def validate(raw_records: list[dict]) -> list[WeatherReading]:
@@ -41,28 +68,19 @@ def validate(raw_records: list[dict]) -> list[WeatherReading]:
 
 
 def transform(readings: list[WeatherReading]) -> pd.DataFrame:
-    """Convert validated records to a DataFrame and apply transformations.
-
-    This is where pandas earns its place. Replace the examples below with
-    transformations that make sense for your data.
-    """
+    """Convert validated records to a DataFrame and apply pandas transformations."""
+    # Convert validated Pydantic models into a Pandas DataFrame
     df = pd.DataFrame([r.model_dump() for r in readings])
 
-    # TODO: Replace these with your own transformations. Examples:
-    #
-    # Parse timestamp strings into proper datetime objects:
-    #   df["timestamp"] = pd.to_datetime(df["timestamp"])
-    #
-    # Derive a new column from existing data:
-    #   df["temp_fahrenheit"] = df["temperature"] * 9 / 5 + 32
-    #
-    # Drop rows where a required field is missing:
-    #   df = df.dropna(subset=["temperature"])
-    #
-    # Rename columns to match your Postgres table:
-    #   df = df.rename(columns={"timestamp": "recorded_at"})
+    # Requirement 1: Parse timestamp strings into proper datetime objects
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    
+    # Requirement 2: Derive a new column from existing data based on humidity levels
+    df['humidity_status'] = df['humidity'].apply(
+        lambda x: 'High (Humid)' if x > 70 else 'Normal'
+    )
 
-    log.info("Transformed %d rows", len(df))
+    log.info("Transformed %d rows with custom pandas features", len(df))
     return df
 
 
