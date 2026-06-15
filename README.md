@@ -1,25 +1,22 @@
-# Week 7 Project: [Your Project Name]
+# Week 7 Project: Live Weather Data Pipeline
 
 ## What it does
+This pipeline automatically fetches live, current weather metrics (temperature and relative humidity) for Amsterdam, Rotterdam, and Utrecht from the Open-Meteo API. It validates the data structural integrity using Pydantic, applies Pandas transformations to derive custom features, and securely logs and stores the results into an Azure PostgreSQL database and Azure Blob Storage.
 
-<!-- Describe your pipeline in 1-2 sentences. What data does it fetch? Where does it store the results? -->
 
 ## Architecture
 
 ```text
-[Your API] ──► pipeline.py ──► Pydantic validation ──► Postgres INSERT (your schema)
+Open-Meteo API ──► pipeline.py ──► Pydantic validation ──► Postgres INSERT (your schema)
                                                      ──► Blob Storage (raw JSON)
 ```
 
 ## Run locally
 
-```bash
 # 1. Populate .env from Azure Key Vault
 cp .env.example .env
-echo "POSTGRES_URL=$(az keyvault secret show --vault-name kv-hyf-data --name postgres-url --query value -o tsv)" >> .env
-echo "AZURE_STORAGE_CONNECTION_STRING=$(az keyvault secret show --vault-name kv-hyf-data --name storage-connection-string --query value -o tsv)" >> .env
-# Set your personal schema (replace alice with your GitHub handle):
-echo "DB_SCHEMA=dev_alice" >> .env
+# Configuration commands will be executed once Azure CLI login is verified by the instructor.
+echo "DB_SCHEMA=dev_muna" >> .env
 
 # 2. Install dependencies
 uv sync
@@ -28,29 +25,24 @@ uv sync
 uv run python -m src.pipeline
 
 # 4. Or build and run with Docker
-docker build -t my-pipeline .
-docker run --env-file .env my-pipeline
-```
+docker build -t weather-pipeline .
+docker run --env-file .env weather-pipeline
+
 
 ## Run tests
-
-```bash
 uv run pytest tests/ -v
-```
 
 ## Deploy to Azure
-
-```bash
 # Build for linux/amd64 (required by Azure Container Apps) and push to ACR
-docker build --platform linux/amd64 -t hyfregistry.azurecr.io/my-pipeline:1.0 .
-docker push hyfregistry.azurecr.io/my-pipeline:1.0
+docker build --platform linux/amd64 -t hyfregistry.azurecr.io/weather-pipeline:1.0 .
+docker push hyfregistry.azurecr.io/weather-pipeline:1.0
 
 # Create Container App Job (runs daily at 06:00 UTC)
 az containerapp job create \
-  --name my-pipeline-job \
+  --name weather-pipeline-job \
   --resource-group rg-hyf-data \
   --environment env-hyf-data \
-  --image hyfregistry.azurecr.io/my-pipeline:1.0 \
+  --image hyfregistry.azurecr.io/weather-pipeline:1.0 \
   --registry-server hyfregistry.azurecr.io \
   --trigger-type Schedule \
   --cron-expression "0 6 * * *" \
@@ -59,12 +51,12 @@ az containerapp job create \
   --env-vars \
     POSTGRES_URL="$(az keyvault secret show --vault-name kv-hyf-data --name postgres-url --query value -o tsv)" \
     AZURE_STORAGE_CONNECTION_STRING="$(az keyvault secret show --vault-name kv-hyf-data --name storage-connection-string --query value -o tsv)" \
-    DB_SCHEMA=dev_alice \
+    DB_SCHEMA=dev_muna \
     LOG_LEVEL=INFO
 
 # Trigger a manual run for testing (without waiting for the schedule)
-az containerapp job start --name my-pipeline-job --resource-group rg-hyf-data
-```
+az containerapp job start --name weather-pipeline-job --resource-group rg-hyf-data
+
 
 ## Enable ACR push from CI (optional)
 
@@ -100,19 +92,15 @@ Download and run the installer from [postgresql.org/download/windows](https://ww
 
 ## Verify results
 
-```bash
 # Check job execution
-az containerapp job execution list --name my-pipeline-job --resource-group rg-hyf-data --output table
+az containerapp job execution list --name weather-pipeline-job --resource-group rg-hyf-data --output table
 
-# Check Postgres (replace dev_alice with your schema, <your_table> with your table name)
-psql "$POSTGRES_URL" -c "SELECT COUNT(*) FROM dev_alice.<your_table>;"
+# Check Postgres (using your schema)
+psql "$POSTGRES_URL" -c "SELECT COUNT(*) FROM dev_muna.weather_data;"
 
 # Check Blob Storage
 az storage blob list --account-name hyfstoragedev --container-name raw --prefix pipeline/ --output table
-```
+
 
 ## Clean up
-
-```bash
-az containerapp job delete --name my-pipeline-job --resource-group rg-hyf-data --yes
-```
+az containerapp job delete --name weather-pipeline-job --resource-group rg-hyf-data --yes 
