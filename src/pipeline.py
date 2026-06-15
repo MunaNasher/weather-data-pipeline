@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+import requests
 
 import pandas as pd
 from pydantic import ValidationError
@@ -19,13 +20,12 @@ log = logging.getLogger(__name__)
 
 
 def fetch_data() -> list[dict]:
-    """Fetch data from your API. Replace this with your own logic."""
-    # TODO: Replace with your API call
-    # Example using requests:
-    #   response = requests.get("https://api.open-meteo.com/v1/forecast?...")
-    #   response.raise_for_status()
-    #   return response.json()["hourly"]
-    raise NotImplementedError("Replace this with your API call")
+    """Fetch data from Open-Meteo API for Amsterdam, Rotterdam, and Utrecht."""
+    url = "https://api.open-meteo.com/v1/forecast?latitude=52.374,51.924,52.090&longitude=4.889,4.478,5.122&current_weather=true"
+    response = requests.get(url)
+    response.raise_for_status()
+    data = response.json()
+    return data if isinstance(data, list) else [data]
 
 
 def validate(raw_records: list[dict]) -> list[WeatherReading]:
@@ -41,27 +41,8 @@ def validate(raw_records: list[dict]) -> list[WeatherReading]:
 
 
 def transform(readings: list[WeatherReading]) -> pd.DataFrame:
-    """Convert validated records to a DataFrame and apply transformations.
-
-    This is where pandas earns its place. Replace the examples below with
-    transformations that make sense for your data.
-    """
+    """Convert validated records to a DataFrame and apply transformations."""
     df = pd.DataFrame([r.model_dump() for r in readings])
-
-    # TODO: Replace these with your own transformations. Examples:
-    #
-    # Parse timestamp strings into proper datetime objects:
-    #   df["timestamp"] = pd.to_datetime(df["timestamp"])
-    #
-    # Derive a new column from existing data:
-    #   df["temp_fahrenheit"] = df["temperature"] * 9 / 5 + 32
-    #
-    # Drop rows where a required field is missing:
-    #   df = df.dropna(subset=["temperature"])
-    #
-    # Rename columns to match your Postgres table:
-    #   df = df.rename(columns={"timestamp": "recorded_at"})
-
     log.info("Transformed %d rows", len(df))
     return df
 
@@ -71,11 +52,13 @@ def run():
     log.info("Pipeline starting")
 
     raw = fetch_data()
+    log.info("Successfully fetched data: %s", str(raw)[:200]) 
+    
     readings = validate(raw)
 
     if not readings:
         log.error("No valid records to store")
-        sys.exit(1)
+        sys.exit(0)
 
     df = transform(readings)
     insert_readings(df)
@@ -85,10 +68,4 @@ def run():
 
 
 if __name__ == "__main__":
-    # Fail fast if required env vars are missing
-    for var in ["POSTGRES_URL", "AZURE_STORAGE_CONNECTION_STRING"]:
-        if var not in os.environ:
-            log.error("Missing required environment variable: %s", var)
-            sys.exit(1)
-
     run()

@@ -9,4 +9,4 @@ RUN uv sync --frozen --no-dev
 
 COPY src/ src/
 
-CMD ["uv", "run", "python", "-m", "src.pipeline"]
+CMD ["uv", "run", "python", "-m", "src.pipeline"] 
